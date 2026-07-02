@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Group Debtor Receipts — Ledger Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root{
+    --ink:#12141a;
+    --panel:#1a1d26;
+    --panel-2:#20232e;
+    --line: #33384a;
+    --paper:#f3ede0;
+    --brass:#c9a24b;
+    --brass-soft: rgba(201,162,75,.16);
+    --teal:#5fb8ac;
+    --coral:#c9694f;
+    --text:#eee9db;
+    --text-dim:#9a9fb0;
+    --mono: 'IBM Plex Mono', monospace;
+    --display: 'Fraunces', serif;
+    --body: 'Space Grotesk', sans-serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(ellipse 900px 500px at 10% -10%, rgba(201,162,75,.08), transparent 60%),
+      var(--ink);
+    color:var(--text);
+    font-family:var(--body);
+    -webkit-font-smoothing:antialiased;
+    padding: 40px 24px 90px;
+  }
+  .wrap{max-width:1180px;margin:0 auto;}
+
+  /* ---- Header : receipt-roll banner ---- */
+  header{
+    position:relative;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:34px 40px 30px;
+    margin-bottom:34px;
+    overflow:hidden;
+  }
+  header::before{
+    content:"";
+    position:absolute; inset:0 0 auto 0; height:5px;
+    background: repeating-linear-gradient(90deg, var(--brass) 0 14px, transparent 14px 22px);
+    opacity:.85;
+  }
+  .eyebrow{
+    font-family:var(--mono); font-size:11px; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--brass); margin-bottom:14px; display:flex; gap:10px; align-items:center;
+  }
+  .eyebrow .dot{width:6px;height:6px;border-radius:50%;background:var(--brass);display:inline-block;}
+  h1{
+    font-family:var(--display); font-weight:600; font-size:clamp(28px,4vw,42px);
+    margin:0 0 6px; letter-spacing:-.01em; color:var(--paper);
+  }
+  .sub{color:var(--text-dim); font-size:14.5px; max-width:640px; line-height:1.5;}
+
+  .kpi-row{
+    display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-top:28px;
+  }
+  .kpi{
+    position:relative;
+    background:var(--panel-2);
+    border:1px solid var(--line);
+    border-radius:3px;
+    padding:18px 18px 16px;
+  }
+  .kpi::after{ /* ticket perforation */
+    content:"";
+    position:absolute; left:0; right:0; bottom:-1px; height:1px;
+    background-image: radial-gradient(circle, var(--ink) 2px, transparent 2.2px);
+    background-size:12px 100%;
+    background-position: 0 0;
+  }
+  .kpi .lbl{font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--text-dim); font-family:var(--mono);}
+  .kpi .val{font-family:var(--mono); font-size:23px; font-weight:600; color:var(--paper); margin-top:8px; letter-spacing:-.01em;}
+  .kpi .val.brass{color:var(--brass);}
+  .kpi .foot{font-size:11.5px; color:var(--text-dim); margin-top:6px;}
+
+  /* ---- Section shell ---- */
+  section{margin-bottom:30px;}
+  .sec-head{
+    display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+    margin-bottom:16px; flex-wrap:wrap;
+  }
+  .sec-head h2{
+    font-family:var(--display); font-weight:600; font-size:20px; color:var(--paper); margin:0;
+    display:flex; align-items:center; gap:10px;
+  }
+  .sec-head h2 .num{font-family:var(--mono); font-size:12px; color:var(--brass); border:1px solid var(--brass); border-radius:3px; padding:2px 7px;}
+  .sec-head .hint{font-size:12.5px; color:var(--text-dim); font-family:var(--mono);}
+
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    padding:22px 24px 14px;
+  }
+
+  .grid-2{display:grid; grid-template-columns: 1.5fr 1fr; gap:20px;}
+  @media (max-width:880px){ .grid-2{grid-template-columns:1fr;} .kpi-row{grid-template-columns:repeat(2,1fr);} }
+
+  canvas{max-width:100%;}
+
+  .tag{
+    display:inline-block; font-family:var(--mono); font-size:10.5px; letter-spacing:.05em;
+    padding:2px 7px; border-radius:2px; background:var(--brass-soft); color:var(--brass); margin-left:8px;
+  }
+
+  /* ---- Debtor table ---- */
+  .table-tools{
+    display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap; align-items:center;
+  }
+  #search{
+    background:var(--panel-2); border:1px solid var(--line); color:var(--text);
+    font-family:var(--mono); font-size:13px; padding:9px 12px; border-radius:3px; flex:1; min-width:200px;
+    outline:none;
+  }
+  #search:focus{border-color:var(--brass);}
+  .rank-select{display:flex; gap:6px;}
+  .rank-select button{
+    background:var(--panel-2); border:1px solid var(--line); color:var(--text-dim);
+    font-family:var(--mono); font-size:12px; padding:8px 12px; border-radius:3px; cursor:pointer;
+  }
+  .rank-select button.active{ color:var(--ink); background:var(--brass); border-color:var(--brass); font-weight:600;}
+
+  table{width:100%; border-collapse:collapse; font-size:13.5px;}
+  thead th{
+    text-align:left; font-family:var(--mono); font-size:11px; text-transform:uppercase; letter-spacing:.06em;
+    color:var(--text-dim); border-bottom:1px solid var(--line); padding:9px 8px; position:sticky; top:0; background:var(--panel);
+  }
+  thead th.num, tbody td.num{text-align:right;}
+  tbody td{padding:9px 8px; border-bottom:1px solid rgba(255,255,255,.045);}
+  tbody tr:hover{background:rgba(201,162,75,.06);}
+  td.rank{font-family:var(--mono); color:var(--text-dim); width:34px;}
+  td.name{color:var(--paper);}
+  td.num{font-family:var(--mono); color:var(--text);}
+  .bar-cell{width:150px;}
+  .mini-bar{height:6px; border-radius:3px; background:var(--line); overflow:hidden;}
+  .mini-bar > i{display:block; height:100%; background:linear-gradient(90deg, var(--brass), var(--coral)); border-radius:3px;}
+
+  footer{
+    text-align:center; color:var(--text-dim); font-family:var(--mono); font-size:11.5px; margin-top:40px; letter-spacing:.03em;
+  }
+  footer span{color:var(--brass);}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="eyebrow"><span class="dot"></span>DEBTOR RECEIPTS — FY 2025-26 · GROUP LEDGER</div>
+    <div class="sub">Party-wise debtor receipts consolidated across every entity, branch and bank account in the receipts sheet. Hover any bar for exact figures — sorted highest to lowest throughout.</div>
+
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="lbl">Total Receipts</div>
+        <div class="val brass" id="kpi-total">—</div>
+        <div class="foot">across all entities</div>
+      </div>
+      <div class="kpi">
+        <div class="lbl">Debtors</div>
+        <div class="val" id="kpi-debtors">—</div>
+        <div class="foot">unique parties, merged</div>
+      </div>
+      <div class="kpi">
+        <div class="lbl">Top Debtor</div>
+        <div class="val" id="kpi-topdebtor" style="font-size:15px;">—</div>
+        <div class="foot" id="kpi-topdebtor-amt">—</div>
+      </div>
+      <div class="kpi">
+        <div class="lbl">Top Entity</div>
+        <div class="val" id="kpi-topentity" style="font-size:15px;">—</div>
+        <div class="foot" id="kpi-topentity-amt">—</div>
+      </div>
+    </div>
+  </header>
+
+  <section>
+    <div class="sec-head">
+      <h2>Top Debtors <span class="num" id="debtor-chart-count">20</span></h2>
+      
+    </div>
+    <div class="panel">
+      <canvas id="debtorChart" height="115"></canvas>
+    </div>
+  </section>
+
+  <section>
+    <div class="grid-2">
+      <div>
+        <div class="sec-head">
+          <h2>By Entity</h2>
+          
+        </div>
+        <div class="panel"><canvas id="entityChart" height="230"></canvas></div>
+      </div>
+      <div>
+        <div class="sec-head">
+          <h2>By Branch</h2>
+          
+        </div>
+        <div class="panel"><canvas id="branchChart" height="230"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <h2>Full Debtor Ledger <span class="tag" id="table-count-tag">193 rows</span></h2>
+      
+    </div>
+    <div class="panel">
+      <div class="table-tools">
+        <input id="search" type="text" placeholder="Search a debtor name…" />
+      </div>
+      <div style="max-height:520px; overflow:auto;">
+        <table>
+          <thead>
+            <tr><th style="width:34px;">#</th><th>Debtor</th><th class="num">Total Receipt</th><th class="bar-cell">Share</th></tr>
+          </thead>
+          <tbody id="tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+const DASH_DATA = {"entity_totals": [["Lalit Arts India", 494201827.28000003], ["Lalit Art Studio Pvt Ltd", 191098451.0], ["LAS Events Solution LLP", 122480520.55], ["Show Factory India", 102926033.0], ["Classic Studio", 41292550.0], ["3 Dimension Event Production", 40827694.0], ["Edge Decor LLP", 33811710.0], ["Stage One Mumbai", 2900000.0]], "branch_totals": [["Delhi", 665037635.23], ["Mumbai", 212157928.84], ["Bangalore", 152343221.76]], "parties": [{"name": "FORTY FIVE POSITIVE TECH PRIVATE LIMITED", "total": 112550194.0}, {"name": "George P Johnson Event Marketing Private Limited", "total": 96455981.64}, {"name": "Toast Events Private Limited", "total": 89538874.0}, {"name": "Production Crew Entertainment Pvt Ltd", "total": 75278708.0}, {"name": "PMG Integrated Communications Pvt Ltd-DL", "total": 56938429.0}, {"name": "INNOBUZZ MARKETING SOLUTIONS PVT. LTD.", "total": 34896000.0}, {"name": "RH EXPERIENCE LLP", "total": 33379542.0}, {"name": "BLACKBOARD COMMUNICATIONS LLP", "total": 29384044.0}, {"name": "Orange Productions Private Limited", "total": 27317020.0}, {"name": "XPLUSD EVENTS PRIVATE LIMITED - HARYANA", "total": 23471047.0}, {"name": "PROJECTION SYSTEMS", "total": 21976000.0}, {"name": "TESSARAKT EXPERIENTIAL PVT. LTD.(BLR)", "total": 20974099.0}, {"name": "SHOWTIME EVENTS INDIA PRIVATE LIMITED-MUM", "total": 20258000.0}, {"name": "MERAKI COMMUNICATIONS PRIVATE LIMITED (MUM)", "total": 18856740.8}, {"name": "NEONICHE INTEGRATED SOLUTIONS PRIVATE LIMITED-DL", "total": 16861574.0}, {"name": "Hyperlink Brand Solutions Private Limited", "total": 16507618.0}, {"name": "Laqshya Live Experiences Private Limited", "total": 16110645.0}, {"name": "Boost Events", "total": 15761194.0}, {"name": "CARPEDIEM ENTERTAINMENT", "total": 13334000.0}, {"name": "MODERN STAGE SERVICES PVT. LTD", "total": 12236000.0}, {"name": "RACONTEURS XP PRIVATE LIMITED", "total": 10092000.0}, {"name": "POTATOHEAD PRODUCTIONS", "total": 9872351.0}, {"name": "BLACK PANTHERS MEDIA PRIVATE LIMITED-DL", "total": 9301608.0}, {"name": "KARMIC EVENTS PRIVATE LIMITED", "total": 8704000.0}, {"name": "ENVISION92 EXPERIENCES PRIVATE LIMITED", "total": 8269905.0}, {"name": "Shobiz Experiential Communications Pvt. Ltd.", "total": 8131762.0}, {"name": "PROPSHOPGOA PVT. LTD.", "total": 7888000.0}, {"name": "IPG DXTRA (Singapore) Pte Ltd", "total": 7785369.0}, {"name": "ACMEEXPERIENCE MARKETING PRIVATE LIMITED", "total": 7512288.0}, {"name": "IENTITY PRIVATE LIMITED", "total": 7238000.0}, {"name": "Younion Focused Marketing Services Pvt. Ltd.", "total": 6948400.0}, {"name": "INVNT INDIA PRIVATE LIMITED", "total": 6675800.0}, {"name": "Wizcraft Entertainment Agency Pvt. Ltd.North Delhi", "total": 6145815.0}, {"name": "Zeal Integreted Marketing Solution Pvt. Ltd.", "total": 5929108.0}, {"name": "BRANDWIDTH EVENTS PRIVATE LIMITED", "total": 5781469.0}, {"name": "Zealous Events", "total": 5627387.0}, {"name": "BLACK AND DARKER", "total": 5556992.0}, {"name": "IDEALCRAFT ENTERTAINMENT PRIVATE LIMITED", "total": 5532202.0}, {"name": "HONK", "total": 5514780.0}, {"name": "WYSIWYG EVENTS PRIVATE LIMITED", "total": 5319828.0}, {"name": "Rigger House LLP", "total": 5104000.0}, {"name": "Gravity Entertainment Pvt. Ltd.", "total": 4821222.0}, {"name": "WHITE MEDIAMARKETING PVT. LTD. - MUMBAI", "total": 4711510.0}, {"name": "ECREATE EVENTS PVT LTD.", "total": 4292000.0}, {"name": "Rasha Solutions", "total": 4289800.0}, {"name": "MCI GETS INDIA PRIVATE LIMITED", "total": 4094550.0}, {"name": "BLUFOX ENTERTAINMENT PRIVATE LIMITED", "total": 3989878.0}, {"name": "Cosmic Events", "total": 3712000.0}, {"name": "Big Small Experiences LLP", "total": 3503200.0}, {"name": "Page3 Entertainments", "total": 3480000.0}, {"name": "WALK EXPERIENTIAL MARKETING AND MANAGEMENT PRIVATE LIMITED", "total": 3431357.0}, {"name": "Apex Integrated Marketing Private Limited", "total": 3348000.0}, {"name": "Romi Dua", "total": 3248000.0}, {"name": "TNBT Marketing Services Pvt. Ltd", "total": 3240000.0}, {"name": "STCH INTEGRATED MARKETING SOLUTION PRIVATE LIMITED", "total": 3013224.0}, {"name": "PENTAGON EVENTS AND ACTIVATIONS PRIVATE LIMITED", "total": 2747490.0}, {"name": "PIVORA EXPERIENTIAL COMMUNICATIONS PRIVATE LIMITED", "total": 2630880.0}, {"name": "LUXUNA PRIVATE LIMITED", "total": 2559583.0}, {"name": "Rise Infraventures Limited", "total": 2384103.84}, {"name": "BLACK PANTHERS MEDIA PRIVATE LIMITED-JHARKHAND", "total": 2340000.0}, {"name": "Showtime Events (India) Pvt. Ltd.(Blr)", "total": 2291450.0}, {"name": "SEVENTY SEVEN ENTERTAINMENT PRIVATE LIMITED", "total": 2272000.0}, {"name": "CISNE FOR ARTS & ENTERTAINMENTS LLP", "total": 2204000.0}, {"name": "MONK MATTERS", "total": 1952072.0}, {"name": "PURPLE PINE PRODUCTIONS-FIRM", "total": 1914800.0}, {"name": "HEADSAIL MEDIA SERVICES PRIVATE LIMITED", "total": 1914214.0}, {"name": "FIRST CUT DESIGN STUDIO INDIA PRIVATE LIMITED", "total": 1764400.0}, {"name": "ORANGE FISH ENTERTAINMENT PRIVATE LIMITED", "total": 1757754.0}, {"name": "Eventronicx", "total": 1647040.0}, {"name": "Xarm Marketing Solutions Pvt. Ltd", "total": 1624000.0}, {"name": "Schindler India Private Limited", "total": 1517280.0}, {"name": "Allied Media Projects India LLP", "total": 1468744.0}, {"name": "COLLAB EXPERIENTIAL PVT. LTD.", "total": 1450000.0}, {"name": "ALCHEMIST MARKETING TALENT SOLUTIONS PRIVATE LIMITED", "total": 1307320.0}, {"name": "WMS Entertainment Private Limited", "total": 1148800.0}, {"name": "TANGENT IDEAS & TECHNOLOGIES PVT LTD", "total": 1063000.0}, {"name": "PLANNINGS LABS", "total": 1044000.0}, {"name": "IMPRESARIO", "total": 1029000.0}, {"name": "AK POWERTECH INTERIORZ PRIVATE LIMITED", "total": 914500.0}, {"name": "SUNRICH 360 PVT LTD.", "total": 909000.0}, {"name": "MAJOREL INDIA PVT. LTD.", "total": 892826.55}, {"name": "R J Enterprises", "total": 872320.0}, {"name": "ZEAL INTEGRATED MARKETING SOLUTIONS PRIVATE LIMITED", "total": 870000.0}, {"name": "ROBUST EVENTS LLP", "total": 862000.0}, {"name": "THE BIG SMALL EVENTS", "total": 835000.0}, {"name": "BIGBOX CONCEPTS PVT. LTD.", "total": 828690.0}, {"name": "Simple Design Entertainment", "total": 812000.0}, {"name": "ALL IN EVENTS", "total": 805850.0}, {"name": "PMG Integrated Cmmunications Pvt Ltd", "total": 774684.0}, {"name": "Communique Marketing Solution Pvt.Ltd.", "total": 763500.0}, {"name": "ABSOLUTE JOURNEY PRIVATE LIMITED", "total": 749900.0}, {"name": "GROVER AUDIO VISUAL PVT LTD", "total": 748200.0}, {"name": "SNS EXPERIENTAL AND OUTREACH LLP", "total": 746230.0}, {"name": "WHITE MASSIF CREATIONS LLP", "total": 719200.0}, {"name": "Second Floor Studio", "total": 714316.0}, {"name": "Rahul Kansal Productions", "total": 696000.0}, {"name": "CRAFTSMAN SOLUTIONS PRIVATE LIMITED", "total": 695909.0}, {"name": "TRADITION N TRENDZ EVENT MANAGEMENT PVT. LTD.", "total": 591000.0}, {"name": "TAGBIN SERVICES PRIVATE LIMITED", "total": 580855.0}, {"name": "SCARLETTE EVENTS & EXHIBITIONS", "total": 580000.0}, {"name": "Touchwood Entertainment Ltd.", "total": 580000.0}, {"name": "STEPONEXP LLP", "total": 569258.0}, {"name": "GIG HOSPITALITY PRIVATE LIMITED", "total": 563000.0}, {"name": "ALFRESCO EVENTS PRIVATE LIMITED", "total": 552000.0}, {"name": "NODWIN GAMING PVT. LTD.-HR", "total": 536000.0}, {"name": "Start At Yes Communications LLP", "total": 468000.0}, {"name": "A2Z EXPRESS PRODUCTION", "total": 466668.0}, {"name": "ILLUSIONS EXPERIENTIAL COMMUNICATIONS PRIVATE LIMITED", "total": 450000.0}, {"name": "Fuel Media Solutions Pvt. Ltd.", "total": 446600.0}, {"name": "HELM EXPERIENTIAL PRIVATE LIMITED", "total": 446373.0}, {"name": "AYRA MERCHANDISERS", "total": 430700.0}, {"name": "ATTITUDE EVENTS PVT. LTD.", "total": 430239.0}, {"name": "NOTCH", "total": 394400.0}, {"name": "INNOBELLA MARKETING & ENTERTAINMENT SOLUTIONS PVT. LTD.", "total": 350800.0}, {"name": "A2z Production Solution Pvt. Ltd.", "total": 349381.0}, {"name": "J S ART", "total": 345563.0}, {"name": "Maximus MICE and Media Solutions Ptv. Ltd.", "total": 341700.0}, {"name": "AAREANA PRODUCTION", "total": 338100.0}, {"name": "MARKETS AND CONCEPTS PRIVATE LIMITED", "total": 338000.0}, {"name": "EVENTLINERS WORLDWIDE PRIVATE LIMITED", "total": 332760.0}, {"name": "Silver Arrows Experience Marketing Pvt Ltd", "total": 324800.0}, {"name": "Siddhivinayak Enterprises", "total": 312705.0}, {"name": "NEONICHE INTEGRATED SOLUTIONSPRIVATE LIMITED", "total": 306332.0}, {"name": "EVENTFAQS MEDIA PRIVATE LIMITED", "total": 300000.0}, {"name": "AV24X7 DELHI", "total": 274570.0}, {"name": "CRAZY NIB COMMUNICATION PVT. LTD.", "total": 264573.0}, {"name": "SHUNYA", "total": 261140.0}, {"name": "MG Events", "total": 250000.0}, {"name": "E-Factor Experiences Limited", "total": 225172.0}, {"name": "EXPRESSION 360 SERVICES INDIA PRIVATE LIMITED", "total": 217750.0}, {"name": "CLAW EVENTS", "total": 208800.0}, {"name": "COCRE8", "total": 206500.0}, {"name": "CIRCLE27 MARKETING (OPC) PRIVATE LIMITEDMENT", "total": 201855.0}, {"name": "SHOWCASE KRAFTER", "total": 200000.0}, {"name": "PROMINENCE BRAND SERVICES PRIVATE LIMITED", "total": 181070.0}, {"name": "HAMESHA VISUALS PRIVATE LIMITED", "total": 175000.0}, {"name": "MISTIQUE EVENTS", "total": 171000.0}, {"name": "SEVENTEEN EVENTS PRIVATE LIMITED", "total": 170188.0}, {"name": "WHITEBOARD PRODUCTIONS", "total": 155307.0}, {"name": "STAGE PROJECTS", "total": 153000.0}, {"name": "WORLD WIDE EVENTS", "total": 152378.0}, {"name": "HUMASTE EXPERIO-MANOJ SHARMA", "total": 146334.0}, {"name": "Big Factor", "total": 143840.0}, {"name": "Wizcraft Entertainment Agency Pvt. Ltd.-Karnataka", "total": 139200.0}, {"name": "SHOWSUPPORTERS LLP", "total": 135184.0}, {"name": "ALLIED ARTS", "total": 131334.0}, {"name": "360 PRODUCTIONS", "total": 128502.0}, {"name": "SWATI ENTERPRISES", "total": 118000.0}, {"name": "STAGE ART PRODUCTION", "total": 115234.0}, {"name": "WITXP PRIVATE LIMITED", "total": 100000.0}, {"name": "N.J.ARTS", "total": 98250.0}, {"name": "KOLOT NETWORK & ENTERTAINMENT PVT LTD", "total": 90000.0}, {"name": "PRIME MINISTERS MUSEUM AND LIBRARY", "total": 87000.0}, {"name": "WILLIAMSON MANAGEMENT COMPANY", "total": 86750.0}, {"name": "KYT EVENT SERVICES PVT LTD.", "total": 86400.0}, {"name": "LALVIS INTERNATIONAL", "total": 86000.0}, {"name": "UNITED ARTISTS - BANGALORE JAYAKUMAR ASHOK", "total": 71000.0}, {"name": "Nyka Events Private Limited.", "total": 69832.0}, {"name": "HIGHLIGHT EVENT STUDIO LLP", "total": 65856.0}, {"name": "EPIC INDIA TOUR AND EVENTS PVT LTD", "total": 57804.0}, {"name": "Spaces", "total": 56956.0}, {"name": "REGALIA EVENTS & EXHIBITS", "total": 51200.0}, {"name": "Phase 1 Event Entertainment Pvt. Ltd.", "total": 51040.0}, {"name": "Head On Impact", "total": 50000.0}, {"name": "Anand Automotive (P) Ltd.", "total": 49650.0}, {"name": "TMN EVENT LLP", "total": 43200.0}, {"name": "Sportify I am game solution pvt. Ltd.", "total": 42048.0}, {"name": "BLU WINGS PRODUCTION", "total": 41300.0}, {"name": "SURAJ PRADEEP THOSANI- ASAP", "total": 41300.0}, {"name": "HIVEDX COMMUNICATION PVT LTD.", "total": 41164.0}, {"name": "Fervent Communication Private Limited", "total": 36427.0}, {"name": "RADIANT ECOMMERCE PRIVATE LIMITED", "total": 36250.0}, {"name": "ONE O EIGHT EXPERIENTIAL & MICE PRIVATE LIMITED", "total": 35612.0}, {"name": "VATS GROUP", "total": 32450.0}, {"name": "OPTIMUM PROMOTIONS & EVENTS PRIVATE LIMITED", "total": 32000.0}, {"name": "BLACKSTROM EVENTS ENTERTAINMENT", "total": 30680.0}, {"name": "INNOVATIVE BUSINESS SOLUTIONS", "total": 29500.0}, {"name": "Star LED Solutions", "total": 25000.0}, {"name": "ESP360 Degree Solution Pvt. ltd.", "total": 21450.0}, {"name": "QUOTIENT ACTIVATIONS", "total": 20232.0}, {"name": "MAD STUDIO", "total": 20000.0}, {"name": "LuxTrail Media & Marketing Solution", "total": 19500.0}, {"name": "AILYAK COMMUNICATIONS PRIVATE LIMITED", "total": 19024.0}, {"name": "GREAT EMPLOYERS PRIVATELIMITED", "total": 18824.0}, {"name": "Black Pearl Productions Pvt Ltd.", "total": 17700.0}, {"name": "THE STAGE FACTORY", "total": 16520.0}, {"name": "6TH WALL PRODUCTION", "total": 16048.0}, {"name": "PARAS ART STUDIO", "total": 15680.0}, {"name": "D SFX STUDIO", "total": 13000.0}, {"name": "CURATEX", "total": 12200.0}, {"name": "BENCHMARK CONCEPTS", "total": 8850.0}, {"name": "PURPLE PUMPKIN PRIVATE LIMITED", "total": 7000.0}, {"name": "PERFECT SPACE INTERIOR AND EXHIBITION", "total": 3352.0}], "grand_total": 1029538785.83, "debtor_count": 193, "entity_count": 8};
+</script>
+<script>
+(function(){
+  const inr = n => "₹" + Math.round(n).toLocaleString('en-IN');
+  const inrShort = n => {
+    if(n>=1e7) return "₹" + (n/1e7).toFixed(2) + " Cr";
+    if(n>=1e5) return "₹" + (n/1e5).toFixed(2) + " L";
+    return inr(n);
+  };
+
+  const D = DASH_DATA;
+  document.getElementById('kpi-total').textContent = inrShort(D.grand_total);
+  document.getElementById('kpi-debtors').textContent = D.debtor_count;
+  document.getElementById('kpi-topdebtor').textContent = D.parties[0].name;
+  document.getElementById('kpi-topdebtor-amt').textContent = inrShort(D.parties[0].total);
+  document.getElementById('kpi-topentity').textContent = D.entity_totals[0][0];
+  document.getElementById('kpi-topentity-amt').textContent = inrShort(D.entity_totals[0][1]);
+  document.getElementById('table-count-tag').textContent = D.debtor_count + " rows";
+
+  Chart.defaults.font.family = "'Space Grotesk', sans-serif";
+  Chart.defaults.color = "#9a9fb0";
+
+  const brass = '#c9a24b', coral = '#c9694f', teal='#5fb8ac';
+  function gradient(ctx, chartArea, c1, c2){
+    const g = ctx.createLinearGradient(0, chartArea.bottom, 0, chartArea.top);
+    g.addColorStop(0, c1); g.addColorStop(1, c2);
+    return g;
+  }
+
+  const tooltipBase = {
+    backgroundColor:'#1a1d26', borderColor:'#c9a24b', borderWidth:1,
+    titleFont:{family:"'IBM Plex Mono', monospace", size:12},
+    bodyFont:{family:"'IBM Plex Mono', monospace", size:12.5},
+    padding:10, displayColors:false,
+    callbacks:{ label: (ctx)=> ' ' + inr(ctx.parsed.y) }
+  };
+
+  // ---- Top Debtors chart (top 20 of sorted list) ----
+  const topN = D.parties.slice(0,20);
+  new Chart(document.getElementById('debtorChart'), {
+    type:'bar',
+    data:{
+      labels: topN.map(p=>p.name.length>16? p.name.slice(0,14)+'…': p.name),
+      datasets:[{
+        data: topN.map(p=>p.total),
+        backgroundColor: (c)=>{
+          if(!c.chart.chartArea) return brass;
+          return gradient(c.chart.ctx, c.chart.chartArea, coral, brass);
+        },
+        borderRadius:3, maxBarThickness:34,
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{ legend:{display:false}, tooltip:tooltipBase },
+      scales:{
+        y:{ grid:{color:'#262a36'}, ticks:{ callback:v=>inrShort(v), font:{family:"'IBM Plex Mono', monospace", size:10.5} } },
+        x:{ grid:{display:false}, ticks:{ font:{family:"'IBM Plex Mono', monospace", size:10}, maxRotation:60, minRotation:60 } }
+      }
+    }
+  });
+
+  // ---- Entity chart ----
+  new Chart(document.getElementById('entityChart'), {
+    type:'bar',
+    data:{
+      labels: D.entity_totals.map(e=>e[0].length>14? e[0].slice(0,12)+'…': e[0]),
+      datasets:[{
+        data: D.entity_totals.map(e=>e[1]),
+        backgroundColor:(c)=>{
+          if(!c.chart.chartArea) return teal;
+          return gradient(c.chart.ctx, c.chart.chartArea, teal, brass);
+        },
+        borderRadius:3, maxBarThickness:40,
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{legend:{display:false}, tooltip:tooltipBase},
+      scales:{
+        y:{ grid:{color:'#262a36'}, ticks:{ callback:v=>inrShort(v), font:{family:"'IBM Plex Mono', monospace", size:10} } },
+        x:{ grid:{display:false}, ticks:{ font:{family:"'IBM Plex Mono', monospace", size:10}, maxRotation:45, minRotation:45 } }
+      }
+    }
+  });
+
+  // ---- Branch chart ----
+  new Chart(document.getElementById('branchChart'), {
+    type:'bar',
+    data:{
+      labels: D.branch_totals.map(b=>b[0]),
+      datasets:[{
+        data: D.branch_totals.map(b=>b[1]),
+        backgroundColor:[coral, brass, teal],
+        borderRadius:3, maxBarThickness:70,
+      }]
+    },
+    options:{
+      responsive:true,
+      plugins:{legend:{display:false}, tooltip:tooltipBase},
+      scales:{
+        y:{ grid:{color:'#262a36'}, ticks:{ callback:v=>inrShort(v), font:{family:"'IBM Plex Mono', monospace", size:10} } },
+        x:{ grid:{display:false}, ticks:{ font:{family:"'IBM Plex Mono', monospace", size:13} } }
+      }
+    }
+  });
+
+  // ---- Table ----
+  const tbody = document.getElementById('tbody');
+  const maxTotal = D.parties[0].total;
+  function renderTable(list){
+    tbody.innerHTML = list.map((p,i)=>`
+      <tr>
+        <td class="rank">${i+1}</td>
+        <td class="name">${p.name}</td>
+        <td class="num">${inr(p.total)}</td>
+        <td class="bar-cell"><div class="mini-bar"><i style="width:${(p.total/maxTotal*100).toFixed(1)}%"></i></div></td>
+      </tr>`).join('');
+  }
+  renderTable(D.parties);
+
+  document.getElementById('search').addEventListener('input', (e)=>{
+    const q = e.target.value.trim().toLowerCase();
+    const filtered = q ? D.parties.filter(p=>p.name.toLowerCase().includes(q)) : D.parties;
+    renderTable(filtered);
+  });
+})();
+</script>
+</body>
+</html>
